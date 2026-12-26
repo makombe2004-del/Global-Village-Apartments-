@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Book your stay | Global Village Apartment</title>
+<style>
+body{margin:0;font:1.05rem/1.6 system-ui,sans-serif;background:#f3f4f6;color:#2b2f36}header{background:#0e2040;padding:1rem 6vw}header a{color:#fff}
+main{max-width:760px;margin:auto;padding:1.5rem}h1,legend{color:#0e2040;font-family:Georgia,serif;font-weight:400}
+fieldset{border:0;background:#fff;margin:0 0 1rem;padding:1.2rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem}legend{float:left;grid-column:1/-1;font-size:1.3rem}
+input,select{font:inherit;padding:.55rem;border:1px solid #ccd0d6;box-sizing:border-box;width:100%}.pick{border:1px solid #ccd0d6;padding:.8rem;cursor:pointer}.pick:has(:checked){border-color:#c9a052;background:#fbf5e8}.pick input,.x input{width:auto}
+button{font:700 1rem system-ui;background:#c9a052;color:#0e2040;border:0;padding:.9rem 1.4rem;cursor:pointer}#total{font-size:1.4rem;color:#0e2040}#done{background:#fff;padding:1.2rem;white-space:pre-line}
+</style></head><body><header><a href="index.html">← Global Village Apartment</a></header><main>
+<h1>Book your stay</h1><p>Send a request. Your stay is booked only after reception confirms it.</p>
+<form id="f">
+<fieldset><legend>1. Dates</legend><label>Check-in<input type="date" id="in" required></label><label>Check-out<input type="date" id="out" required></label><label>Guests<select id="guests"><option>1</option><option>2</option><option>3</option><option>4</option></select></label></fieldset>
+<fieldset id="flats"><legend>2. Apartment</legend></fieldset>
+<fieldset class="x"><legend>3. Extras (priced by reception)</legend><label><input type="checkbox" value="Airport pickup"> Airport pickup</label><label><input type="checkbox" value="Massage"> Massage</label><label><input type="checkbox" value="Laundry and housekeeping"> Laundry and housekeeping</label></fieldset>
+<fieldset><legend>4. Your details</legend><label>Full name<input id="name" required autocomplete="name"></label><label>Email<input type="email" id="email" required autocomplete="email"></label><label>Phone with country code<input type="tel" id="phone" required pattern="\+[0-9 ]{9,18}" placeholder="+250 7XX XXX XXX"></label><label>Confirm me by<select id="contact"><option value="both">Email and SMS</option><option value="email">Email</option><option value="sms">SMS</option></select></label></fieldset>
+<p id="total" aria-live="polite"></p><p>Cancellations must be made 1–2 weeks in advance. We use your details only to handle this booking.</p>
+<button id="go">Send booking request</button></form><p id="done" role="status" hidden></p></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// Same Supabase URL and public anon key as in index.html
+const SB_URL='',SB_KEY='';
+const db=SB_URL&&window.supabase?supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false}}):null;
+const $=s=>document.querySelector(s);
+const flats=[['One bedroom (GVA101)',2,40000,400000,600000],['One bedroom (GVA102)',2,50000,400000,600000],['Two bedrooms',3,70000,500000,900000],['Three bedrooms',4,90000,700000,1200000]];
+flats.forEach((f,i)=>$('#flats').insertAdjacentHTML('beforeend',`<label class="pick"><input type="radio" name="flat" value="${i}" ${i?'':'checked'}> <b>${f[0]}</b><br>Up to ${f[1]} guests<br>${f[2].toLocaleString('en')} RWF per night</label>`));
+const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10),q=new URLSearchParams(location.search);
+$('#in').min=iso(new Date());$('#in').value=q.get('in')||'';$('#out').value=q.get('out')||'';if(q.get('guests'))$('#guests').value=parseInt(q.get('guests'))>4?4:parseInt(q.get('guests'));
+let estimate=0;
+function update(){
+  const a=$('#in').value,b=$('#out').value;
+  if(a){const d=new Date(a);d.setDate(d.getDate()+1);$('#out').min=d.toISOString().slice(0,10)}
+  const g=Number($('#guests').value);
+  document.querySelectorAll('[name=flat]').forEach(r=>{r.disabled=flats[r.value][1]<g;r.parentElement.style.opacity=r.disabled?.4:1});
+  let r=$('[name=flat]:checked');if(!r||r.disabled){r=$('[name=flat]:not(:disabled)');r.checked=true}
+  const [,,day,half,month]=flats[r.value],n=(new Date(b)-new Date(a))/864e5;
+  estimate=n>0&&n<=30?Math.min(n*day,n<=15?half:month,month):0;
+  $('#total').textContent=!(n>0)?'Choose your dates to see an estimate.':estimate?`${n} night(s): about ${estimate.toLocaleString('en')} RWF`:`${n} nights: reception will send you a quote.`}
+$('#f').oninput=update;update();
+$('#f').onsubmit=async e=>{e.preventDefault();update();
+  const r={check_in:$('#in').value,check_out:$('#out').value,guests:Number($('#guests').value),flat:flats[$('[name=flat]:checked').value][0],extras:[...document.querySelectorAll('.x :checked')].map(c=>c.value).join(', '),name:$('#name').value.trim(),email:$('#email').value.trim(),phone:$('#phone').value.replace(/ /g,''),contact:$('#contact').value,estimate};
+  $('#go').disabled=true;
+  if(db){const {error}=await db.from('bookings').insert(r);if(error){$('#go').disabled=false;alert('Your request was not sent. Please try again or contact us on +250 788 800 403.');return}}
+  else try{const l=JSON.parse(localStorage.getItem('gva-requests'))||[];l.push({...r,id:Date.now(),status:'new'});localStorage.setItem('gva-requests',JSON.stringify(l))}catch(x){}
+  $('#f').hidden=true;$('#done').hidden=false;
+  $('#done').textContent=db?'Request received. Reception will confirm your stay. It is not booked yet.':'Demo only: nothing was sent to reception. The request is saved on this device so you can try confirming it under Staff login.'};
+</script></body></html>
